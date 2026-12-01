@@ -149,7 +149,7 @@ export const botConnection = {
           enabled: true,
           url: env.N8N_WHATSAPP_WEBHOOK_URL,
           byEvents: false,
-          base64: false,
+          base64: true, // o áudio chega junto, para o robô transcrever
           events: ["MESSAGES_UPSERT"],
         },
       });
