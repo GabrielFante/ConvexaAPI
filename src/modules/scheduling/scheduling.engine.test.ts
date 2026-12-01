@@ -400,6 +400,18 @@ describe("schedulingEngine.completeAppointment", () => {
     expect(repository.updateStatus).toHaveBeenCalledWith("appt-1", "COMPLETED");
   });
 
+  it("soma ao preço o valor cobrado a mais", async () => {
+    repository.findById.mockResolvedValue(appointment({ priceCents: 4000 }));
+
+    await schedulingEngine.completeAppointment("appt-1", 1500);
+
+    expect(repository.updateStatus).toHaveBeenCalledWith(
+      "appt-1",
+      "COMPLETED",
+      5500,
+    );
+  });
+
   it("recusa concluir duas vezes", async () => {
     repository.findById.mockResolvedValue(appointment({ status: "COMPLETED" }));
 

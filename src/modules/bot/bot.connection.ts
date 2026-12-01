@@ -126,10 +126,9 @@ export const botConnection = {
 
   // Igual ao ambiente-teste/conectar-robo.mjs: cria a instância se faltar,
   // aponta o webhook para o n8n e pede um código de pareamento novo
-  // (cada pedido invalida o anterior).
-  async pair() {
+  // (cada pedido invalida o anterior). O número vem do painel; sem ele, só QR.
+  async pair(phone?: string) {
     const evo = required();
-    const phone = env.BOT_PHONE;
     const list = await call(evo, "GET", "/instance/fetchInstances");
     const exists =
       Array.isArray(list) && list.some((i) => instanceName(i) === evo.instance);

@@ -289,10 +289,11 @@ export const schedulingRepository = {
   async updateStatus(
     id: string,
     status: "CANCELLED" | "CONFIRMED" | "COMPLETED",
+    priceCents?: number,
   ) {
     const [appointment] = await prisma.appointment.updateManyAndReturn({
       where: { id, businessId: getBusinessId() },
-      data: { status },
+      data: { status, ...(priceCents !== undefined && { priceCents }) },
       select: appointmentFields,
     });
 

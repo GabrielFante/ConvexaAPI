@@ -1,7 +1,7 @@
 ﻿import type { Request, Response } from "express";
 import { botConnection } from "./bot.connection";
 import { botService } from "./bot.service";
-import { botSettingsSchema } from "./bot.settings";
+import { botSettingsSchema, pairSchema } from "./bot.settings";
 
 export const botController = {
   async getSettings(_req: Request, res: Response) {
@@ -21,8 +21,9 @@ export const botController = {
     res.json(await botConnection.restart());
   },
 
-  async pair(_req: Request, res: Response) {
-    res.json(await botConnection.pair());
+  async pair(req: Request, res: Response) {
+    const phone = pairSchema.parse(req.body)?.phone;
+    res.json(await botConnection.pair(phone));
   },
 
   async logout(_req: Request, res: Response) {

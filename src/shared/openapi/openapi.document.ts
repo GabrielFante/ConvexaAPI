@@ -1078,6 +1078,8 @@ function appointmentPaths() {
         tags: ["appointment"],
         summary: "Marca como atendido",
         operationId: "completeAppointment",
+        description:
+          "Corpo opcional: extraCents soma ao preço o que foi cobrado a mais no atendimento",
         parameters: [idPath],
         responses: {
           "200": ok("Agendamento concluído", ref("Appointment")),

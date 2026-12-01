@@ -150,10 +150,11 @@ describe("appointmentService.complete", () => {
       status: "COMPLETED",
     } as Awaited<ReturnType<typeof schedulingEngine.completeAppointment>>);
 
-    const appointment = await appointmentService.complete(APPOINTMENT);
+    const appointment = await appointmentService.complete(APPOINTMENT, 1500);
 
     expect(schedulingEngine.completeAppointment).toHaveBeenCalledWith(
       APPOINTMENT,
+      1500,
     );
     expect(appointment).toMatchObject({ status: "COMPLETED" });
   });

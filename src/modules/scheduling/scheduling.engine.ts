@@ -387,7 +387,8 @@ export const schedulingEngine = {
     return schedulingRepository.updateStatus(id, "CONFIRMED");
   },
 
-  async completeAppointment(id: string) {
+  /** `extraCents`: valor cobrado a mais no balcão (ex.: barba no fim do corte). */
+  async completeAppointment(id: string, extraCents = 0) {
     const appointment = await loadOrFail(id);
 
     if (appointment.status === "COMPLETED") {
@@ -406,7 +407,13 @@ export const schedulingEngine = {
       );
     }
 
-    return schedulingRepository.updateStatus(id, "COMPLETED");
+    return extraCents > 0
+      ? schedulingRepository.updateStatus(
+          id,
+          "COMPLETED",
+          appointment.priceCents + extraCents,
+        )
+      : schedulingRepository.updateStatus(id, "COMPLETED");
   },
 
   async rescheduleAppointment(id: string, input: RescheduleAppointmentInput) {

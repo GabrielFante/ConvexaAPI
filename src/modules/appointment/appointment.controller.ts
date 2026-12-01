@@ -4,6 +4,7 @@ import { appointmentService } from "./appointment.service";
 import {
   createAppointmentSchema,
   listAppointmentsSchema,
+  completeAppointmentSchema,
   rescheduleAppointmentSchema,
 } from "./appointment.schema";
 
@@ -40,7 +41,8 @@ export const appointmentController = {
 
   async complete(req: Request, res: Response) {
     const { id } = idParam.parse(req.params);
-    const appointment = await appointmentService.complete(id);
+    const extraCents = completeAppointmentSchema.parse(req.body)?.extraCents;
+    const appointment = await appointmentService.complete(id, extraCents);
     res.json(appointment);
   },
 

@@ -34,8 +34,11 @@ export const appointmentService = {
     return appointment;
   },
 
-  async complete(id: string) {
-    const appointment = await schedulingEngine.completeAppointment(id);
+  async complete(id: string, extraCents?: number) {
+    const appointment = await schedulingEngine.completeAppointment(
+      id,
+      extraCents,
+    );
     await notificationService.record("COMPLETED", "PANEL", id);
     return appointment;
   },

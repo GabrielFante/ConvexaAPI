@@ -24,6 +24,10 @@ export const listAppointmentsSchema = z
     path: ["to"],
   });
 
+export const completeAppointmentSchema = z
+  .object({ extraCents: z.number().int().min(0).max(1_000_000).optional() })
+  .optional();
+
 export const rescheduleAppointmentSchema = z.object({
   startAt: instant,
   employeeId: uuid.optional(),

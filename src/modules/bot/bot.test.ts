@@ -3,6 +3,7 @@ import { botConnection } from "./bot.connection";
 import {
   DEFAULT_BOT_SETTINGS,
   botSettingsSchema,
+  pairSchema,
   resolveBotSettings,
 } from "./bot.settings";
 import { notificationService } from "../notification/notification.service";
@@ -107,7 +108,6 @@ describe("conexão do WhatsApp", () => {
       EVOLUTION_URL: "http://evo.test",
       EVOLUTION_API_KEY: "k",
       EVOLUTION_INSTANCE: "robo",
-      BOT_PHONE: "5514999990000",
       N8N_WHATSAPP_WEBHOOK_URL: "http://n8n.test/webhook/convexa-whatsapp",
       EVOLUTION_BUSINESS_ID: EMPRESA,
     });
@@ -125,7 +125,7 @@ describe("conexão do WhatsApp", () => {
       }),
     );
     await expect(
-      runWithTenant(EMPRESA, () => botConnection.pair()),
+      runWithTenant(EMPRESA, () => botConnection.pair("5514999990000")),
     ).resolves.toEqual({ pairingCode: "ABCD1234", qrBase64: null });
     expect(calls).toEqual([
       "GET /instance/fetchInstances",
@@ -133,6 +133,14 @@ describe("conexão do WhatsApp", () => {
       "POST /webhook/set/robo",
       "GET /instance/connect/robo?number=5514999990000",
     ]);
+  });
+
+  it("o pedido de pareamento aceita só número completo do painel", () => {
+    expect(pairSchema.parse({ phone: "+55 (14) 99999-0000" })).toEqual({
+      phone: "5514999990000",
+    });
+    expect(pairSchema.parse(undefined)).toBeUndefined();
+    expect(() => pairSchema.parse({ phone: "9999-0000" })).toThrow();
   });
 });
 

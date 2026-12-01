@@ -106,3 +106,18 @@ export function resolveBotSettings(stored: unknown): BotSettings {
 
   return settings;
 }
+
+/** Número do robô digitado no painel: só dígitos, com DDI e DDD (5514999990000). */
+export const pairSchema = z
+  .object({
+    phone: z
+      .string()
+      .transform((v) => v.replace(/\D/g, ""))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d{12,13}$/, "Número com DDI e DDD, ex.: 5514999990000"),
+      ),
+  })
+  .partial()
+  .optional();
