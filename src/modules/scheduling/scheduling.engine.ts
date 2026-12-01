@@ -416,6 +416,28 @@ export const schedulingEngine = {
       : schedulingRepository.updateStatus(id, "COMPLETED");
   },
 
+  /** Cliente não veio: só horário ainda em aberto (marcado ou confirmado). */
+  async markNoShow(id: string) {
+    const appointment = await loadOrFail(id);
+
+    if (appointment.status === "NO_SHOW") {
+      throw new AppError("Falta já registrada", 409, "ALREADY_NO_SHOW");
+    }
+
+    if (
+      appointment.status !== "SCHEDULED" &&
+      appointment.status !== "CONFIRMED"
+    ) {
+      throw new AppError(
+        "Só é possível registrar falta em um horário em aberto",
+        409,
+        "INVALID_STATUS_TRANSITION",
+      );
+    }
+
+    return schedulingRepository.updateStatus(id, "NO_SHOW");
+  },
+
   async rescheduleAppointment(id: string, input: RescheduleAppointmentInput) {
     const appointment = await loadOrFail(id);
 

@@ -400,6 +400,17 @@ describe("schedulingEngine.completeAppointment", () => {
     expect(repository.updateStatus).toHaveBeenCalledWith("appt-1", "COMPLETED");
   });
 
+  it("registra falta só em horário em aberto", async () => {
+    repository.findById.mockResolvedValue(appointment({ status: "CONFIRMED" }));
+    await schedulingEngine.markNoShow("appt-1");
+    expect(repository.updateStatus).toHaveBeenCalledWith("appt-1", "NO_SHOW");
+
+    repository.findById.mockResolvedValue(appointment({ status: "COMPLETED" }));
+    await expect(schedulingEngine.markNoShow("appt-1")).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  });
+
   it("soma ao preço o valor cobrado a mais", async () => {
     repository.findById.mockResolvedValue(appointment({ priceCents: 4000 }));
 

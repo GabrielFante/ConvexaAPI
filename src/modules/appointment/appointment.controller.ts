@@ -46,6 +46,11 @@ export const appointmentController = {
     res.json(appointment);
   },
 
+  async noShow(req: Request, res: Response) {
+    const { id } = idParam.parse(req.params);
+    res.json(await appointmentService.noShow(id));
+  },
+
   async reschedule(req: Request, res: Response) {
     const { id } = idParam.parse(req.params);
     const data = rescheduleAppointmentSchema.parse(req.body);

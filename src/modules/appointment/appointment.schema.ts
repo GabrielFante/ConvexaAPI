@@ -14,7 +14,7 @@ export const listAppointmentsSchema = z
     customerId: uuid.optional(),
     employeeId: uuid.optional(),
     status: z
-      .enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED"])
+      .enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])
       .optional(),
     from: instant.optional(),
     to: instant.optional(),

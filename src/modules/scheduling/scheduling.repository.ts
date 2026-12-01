@@ -57,7 +57,8 @@ export type AppointmentStatus =
   | "SCHEDULED"
   | "CONFIRMED"
   | "COMPLETED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "NO_SHOW";
 
 export type AppointmentFilter = {
   customerId?: string;
@@ -288,7 +289,7 @@ export const schedulingRepository = {
 
   async updateStatus(
     id: string,
-    status: "CANCELLED" | "CONFIRMED" | "COMPLETED",
+    status: "CANCELLED" | "CONFIRMED" | "COMPLETED" | "NO_SHOW",
     priceCents?: number,
   ) {
     const [appointment] = await prisma.appointment.updateManyAndReturn({

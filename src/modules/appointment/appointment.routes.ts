@@ -18,6 +18,10 @@ appointmentRoutes.post(
   "/appointments/:id/complete",
   appointmentController.complete,
 );
+appointmentRoutes.post(
+  "/appointments/:id/no-show",
+  appointmentController.noShow,
+);
 appointmentRoutes.patch(
   "/appointments/:id/reschedule",
   appointmentController.reschedule,

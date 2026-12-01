@@ -1090,6 +1090,19 @@ function appointmentPaths() {
         },
       },
     },
+    "/api/appointments/{id}/no-show": {
+      post: {
+        tags: ["appointment"],
+        summary: "Registra que o cliente não compareceu",
+        operationId: "markAppointmentNoShow",
+        parameters: [idPath],
+        responses: {
+          "200": ok("Falta registrada", ref("Appointment")),
+          "409": error("O horário não está em aberto"),
+          ...withNotFound,
+        },
+      },
+    },
     "/api/appointments/{id}/reschedule": {
       patch: {
         tags: ["appointment"],

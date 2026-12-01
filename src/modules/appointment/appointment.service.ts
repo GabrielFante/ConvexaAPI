@@ -34,6 +34,10 @@ export const appointmentService = {
     return appointment;
   },
 
+  noShow(id: string) {
+    return schedulingEngine.markNoShow(id);
+  },
+
   async complete(id: string, extraCents?: number) {
     const appointment = await schedulingEngine.completeAppointment(
       id,
