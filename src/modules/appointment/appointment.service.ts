@@ -1,3 +1,4 @@
+import { notificationService } from "../notification/notification.service";
 import { schedulingEngine } from "../scheduling/scheduling.engine";
 import type {
   CreateAppointmentInput,
@@ -5,6 +6,7 @@ import type {
   RescheduleAppointmentInput,
 } from "./appointment.schema";
 
+// Toda mudança feita pelo painel vira evento: o n8n avisa o cliente.
 export const appointmentService = {
   list(filter: ListAppointmentsFilter) {
     return schedulingEngine.listAppointments(filter);
@@ -14,23 +16,39 @@ export const appointmentService = {
     return schedulingEngine.getAppointment(id);
   },
 
-  create(data: CreateAppointmentInput) {
-    return schedulingEngine.createAppointment(data);
+  async create(data: CreateAppointmentInput) {
+    const appointment = await schedulingEngine.createAppointment(data);
+    await notificationService.record("CREATED", "PANEL", appointment.id);
+    return appointment;
   },
 
-  cancel(id: string) {
-    return schedulingEngine.cancelAppointment(id);
+  async cancel(id: string) {
+    const appointment = await schedulingEngine.cancelAppointment(id);
+    await notificationService.record("CANCELLED", "PANEL", id);
+    return appointment;
   },
 
-  confirm(id: string) {
-    return schedulingEngine.confirmAppointment(id);
+  async confirm(id: string) {
+    const appointment = await schedulingEngine.confirmAppointment(id);
+    await notificationService.record("CONFIRMED", "PANEL", id);
+    return appointment;
   },
 
-  complete(id: string) {
-    return schedulingEngine.completeAppointment(id);
+  async complete(id: string) {
+    const appointment = await schedulingEngine.completeAppointment(id);
+    await notificationService.record("COMPLETED", "PANEL", id);
+    return appointment;
   },
 
-  reschedule(id: string, data: RescheduleAppointmentInput) {
-    return schedulingEngine.rescheduleAppointment(id, data);
+  async reschedule(id: string, data: RescheduleAppointmentInput) {
+    const before = await schedulingEngine.getAppointment(id);
+    const appointment = await schedulingEngine.rescheduleAppointment(id, data);
+    await notificationService.record(
+      "RESCHEDULED",
+      "PANEL",
+      id,
+      before.startAt,
+    );
+    return appointment;
   },
 };

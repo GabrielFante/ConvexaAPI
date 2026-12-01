@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 
 const mocks = vi.hoisted(() => ({
-  business: { resolveByMetaPhoneNumberId: vi.fn() },
+  business: { resolveByMetaPhoneNumberId: vi.fn(), get: vi.fn() },
+  bot: { getSettings: vi.fn() },
   customer: { resolve: vi.fn() },
   service: { list: vi.fn() },
   employee: { list: vi.fn() },
@@ -18,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../business/business.service", () => ({
   businessService: mocks.business,
+}));
+vi.mock("../bot/bot.service", () => ({
+  botService: mocks.bot,
 }));
 vi.mock("../customer/customer.service", () => ({
   customerService: mocks.customer,
@@ -37,6 +41,7 @@ import { env } from "../../shared/env";
 import { AppError } from "../../shared/errors/AppError";
 import { getBusinessId } from "../../shared/tenant/tenant-context";
 import { bearer, TENANT_A } from "../../test/http";
+import { DEFAULT_BOT_SETTINGS } from "../bot/bot.settings";
 
 const CUSTOMER = "cccccccc-1111-4111-8111-111111111111";
 const OTHER_CUSTOMER = "cccccccc-9999-4999-8999-999999999999";
@@ -99,6 +104,17 @@ beforeEach(() => {
   tenantSeenByResolve = undefined;
 
   mocks.business.resolveByMetaPhoneNumberId.mockResolvedValue(tenant);
+  mocks.business.get.mockResolvedValue({
+    hours: [{ dayOfWeek: 1, opensAt: 540, closesAt: 1140 }],
+    closedDays: [
+      { date: new Date("2020-01-01T00:00:00.000Z"), reason: null },
+      { date: new Date(Date.now() + 3 * 86_400_000), reason: "Feriado" },
+    ],
+  });
+  mocks.bot.getSettings.mockResolvedValue({
+    ...DEFAULT_BOT_SETTINGS,
+    assistantName: "Navi",
+  });
   mocks.customer.resolve.mockImplementation(
     (input: { phone: string; name?: string }) => {
       tenantSeenByResolve = getBusinessId();
@@ -165,6 +181,15 @@ describe("POST /internal/conversation/session", () => {
       customer: { id: CUSTOMER, name: "João", phone: "+5511999999999" },
     });
     expect(response.body.token).toEqual(expect.any(String));
+    // O robô recebe o perfil e o expediente; a aparência fica só no painel.
+    expect(response.body.business.bot.assistantName).toBe("Navi");
+    expect(response.body.business.bot.appearance).toBeUndefined();
+    expect(response.body.business.hours).toEqual([
+      { dayOfWeek: 1, opensAt: "09:00", closesAt: "19:00" },
+    ]);
+    expect(response.body.business.closedDays).toEqual([
+      { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reason: "Feriado" },
+    ]);
     expect(response.body.now).toEqual({
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       weekday: expect.any(String),

@@ -145,6 +145,29 @@ export const envSchema = z
       .min(1)
       .default("Convexa <onboarding@resend.dev>"),
     DOCS_ENABLED: z.enum(["true", "false"], "Use true ou false").optional(),
+    // Padrão fechado: só a equipe (chave interna) cria conta.
+    PUBLIC_SIGNUP_ENABLED: z
+      .enum(["true", "false"], "Use true ou false")
+      .optional(),
+    // Webhook do n8n avisado a cada evento de agendamento; sem ele, o n8n busca a cada minuto.
+    N8N_EVENTS_WEBHOOK_URL: z
+      .url("N8N_EVENTS_WEBHOOK_URL deve ser uma URL")
+      .optional(),
+    // Conexão do número do robô (Evolution). Sem elas, o painel mostra "não configurado".
+    EVOLUTION_URL: z.url("EVOLUTION_URL deve ser uma URL").optional(),
+    EVOLUTION_API_KEY: z.string().min(1).optional(),
+    EVOLUTION_INSTANCE: z.string().min(1).optional(),
+    // Empresa dona do número do robô: só ela vê e controla a conexão.
+    EVOLUTION_BUSINESS_ID: z
+      .uuid("EVOLUTION_BUSINESS_ID deve ser o id da empresa")
+      .optional(),
+    BOT_PHONE: z
+      .string()
+      .regex(/^\d{10,15}$/, "BOT_PHONE só com dígitos, com DDI")
+      .optional(),
+    N8N_WHATSAPP_WEBHOOK_URL: z
+      .url("N8N_WHATSAPP_WEBHOOK_URL deve ser uma URL")
+      .optional(),
   })
   .superRefine((data, ctx) => {
     const mailIssue = mailConfigIssue(data);

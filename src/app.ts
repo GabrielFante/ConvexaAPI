@@ -37,6 +37,11 @@ import {
 import { quotaInternalRoutes, quotaRoutes } from "./modules/quota/quota.routes";
 import { integrationInternalRoutes } from "./modules/integration/integration.routes";
 import {
+  notificationInternalRoutes,
+  notificationRoutes,
+} from "./modules/notification/notification.routes";
+import { botRoutes } from "./modules/bot/bot.routes";
+import {
   errorHandler,
   notFoundHandler,
 } from "./shared/middleware/errorHandler";
@@ -101,6 +106,7 @@ app.use(
   quotaInternalRoutes,
   integrationInternalRoutes,
   openApiInternalRoutes,
+  notificationInternalRoutes,
 );
 app.use(
   "/internal/conversation",
@@ -121,6 +127,8 @@ apiRoutes.use(timeBlockRoutes);
 apiRoutes.use(appointmentRoutes);
 apiRoutes.use(schedulingRoutes);
 apiRoutes.use(quotaRoutes);
+apiRoutes.use(notificationRoutes);
+apiRoutes.use(botRoutes);
 
 app.use("/api", apiRoutes);
 

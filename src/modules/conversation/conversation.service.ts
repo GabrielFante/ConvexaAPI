@@ -7,16 +7,14 @@ import {
   getCurrentConversation,
   runWithTenant,
 } from "../../shared/tenant/tenant-context";
-import {
-  dayOfWeekOf,
-  formatCalendarDay,
-  getZonedParts,
-  parseCalendarDay,
-} from "../../shared/utils/timezone";
+import { dayOfWeekOf, parseCalendarDay } from "../../shared/utils/timezone";
+import { wallClock, weekdayOf } from "../../shared/utils/wall-clock";
 import { MAX_PER_PAGE } from "../../shared/validation/pagination";
+import { botService } from "../bot/bot.service";
 import { businessService } from "../business/business.service";
 import { customerService } from "../customer/customer.service";
 import { employeeService } from "../employee/employee.service";
+import { notificationService } from "../notification/notification.service";
 import { schedulingEngine } from "../scheduling/scheduling.engine";
 import { serviceService } from "../service/service.service";
 import type {
@@ -24,41 +22,18 @@ import type {
   ConversationBookInput,
   ConversationRescheduleInput,
   ConversationSessionInput,
+  ConversationWaitlistInput,
 } from "./conversation.schema";
 
-const WEEKDAYS = [
-  "domingo",
-  "segunda-feira",
-  "terça-feira",
-  "quarta-feira",
-  "quinta-feira",
-  "sexta-feira",
-  "sábado",
-] as const;
-
 const ACTIVE_STATUSES = new Set(["SCHEDULED", "CONFIRMED"]);
+// O robô responde "abre dia tal?" com os fechamentos dos próximos 60 dias.
+const CLOSED_DAYS_AHEAD_MS = 60 * 24 * 60 * 60 * 1000;
 
 const ALL_ACTIVE = { page: 1, perPage: MAX_PER_PAGE, includeInactive: false };
 
 type EngineAppointment = Awaited<
   ReturnType<typeof schedulingEngine.getAppointment>
 >;
-
-function weekdayOf(dayOfWeek: number): string {
-  return WEEKDAYS[dayOfWeek] ?? "";
-}
-
-function wallClock(instant: Date, timezone: string) {
-  const parts = getZonedParts(instant, timezone);
-  const hours = String(Math.floor(parts.minuteOfDay / 60)).padStart(2, "0");
-  const minutes = String(parts.minuteOfDay % 60).padStart(2, "0");
-
-  return {
-    date: formatCalendarDay(parts),
-    weekday: weekdayOf(parts.dayOfWeek),
-    time: `${hours}:${minutes}`,
-  };
-}
 
 function toConversationAppointment(
   appointment: EngineAppointment,
@@ -100,9 +75,23 @@ export const conversationService = {
   }: ConversationSessionInput) {
     const tenant =
       await businessService.resolveByMetaPhoneNumberId(phoneNumberId);
-    const customer = await runWithTenant(tenant.businessId, () =>
-      customerService.resolve({ phone, name }),
+    const [customer, business, bot] = await runWithTenant(
+      tenant.businessId,
+      () =>
+        Promise.all([
+          customerService.resolve({ phone, name }),
+          businessService.get(),
+          botService.getSettings(),
+        ]),
     );
+    const now = wallClock(new Date(), tenant.timezone);
+    const until = new Date(Date.now() + CLOSED_DAYS_AHEAD_MS)
+      .toISOString()
+      .slice(0, 10);
+    const clock = (min: number) =>
+      `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+    // A aparência é do painel; o robô não precisa.
+    const { appearance: _appearance, ...botForChat } = bot;
 
     return {
       token: signConversationToken({
@@ -116,9 +105,21 @@ export const conversationService = {
         id: tenant.businessId,
         name: tenant.name,
         timezone: tenant.timezone,
+        bot: botForChat,
+        hours: business.hours.map((h) => ({
+          dayOfWeek: h.dayOfWeek,
+          opensAt: clock(h.opensAt),
+          closesAt: clock(h.closesAt),
+        })),
+        closedDays: business.closedDays
+          .map((d) => ({
+            date: d.date.toISOString().slice(0, 10),
+            reason: d.reason,
+          }))
+          .filter((d) => d.date >= now.date && d.date <= until),
       },
       customer: { id: customer.id, name: customer.name, phone: customer.phone },
-      now: wallClock(new Date(), tenant.timezone),
+      now,
     };
   },
 
@@ -176,6 +177,13 @@ export const conversationService = {
       customerId,
     });
 
+    await notificationService.record("CREATED", "CUSTOMER", appointment.id);
+    // Conseguiu horário no dia: sai da lista de espera dele.
+    await notificationService.leaveWaitlist(
+      customerId,
+      wallClock(appointment.startAt, timezone).date,
+    );
+
     return toConversationAppointment(appointment, timezone);
   },
 
@@ -185,17 +193,44 @@ export const conversationService = {
     await loadOwnAppointment(id);
 
     const cancelled = await schedulingEngine.cancelAppointment(id);
+    await notificationService.record("CANCELLED", "CUSTOMER", id);
 
     return toConversationAppointment(cancelled, timezone);
+  },
+
+  async confirm(id: string) {
+    const { timezone } = getCurrentConversation();
+
+    await loadOwnAppointment(id);
+
+    const confirmed = await schedulingEngine.confirmAppointment(id);
+    await notificationService.record("CONFIRMED", "CUSTOMER", id);
+
+    return toConversationAppointment(confirmed, timezone);
   },
 
   async reschedule(id: string, input: ConversationRescheduleInput) {
     const { timezone } = getCurrentConversation();
 
-    await loadOwnAppointment(id);
+    const before = await loadOwnAppointment(id);
 
     const rescheduled = await schedulingEngine.rescheduleAppointment(id, input);
+    await notificationService.record(
+      "RESCHEDULED",
+      "CUSTOMER",
+      id,
+      before.startAt,
+    );
 
     return toConversationAppointment(rescheduled, timezone);
+  },
+
+  async joinWaitlist(input: ConversationWaitlistInput) {
+    const { customerId } = getCurrentConversation();
+
+    // Serviço precisa existir e estar ativo nesta empresa.
+    await serviceService.get(input.serviceId);
+
+    return notificationService.joinWaitlist(customerId, input);
   },
 };

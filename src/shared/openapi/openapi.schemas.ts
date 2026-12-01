@@ -216,6 +216,19 @@ export const conversationSessionSchema = z.object({
     id,
     name: z.string(),
     timezone: z.string(),
+    bot: z
+      .record(z.string(), z.unknown())
+      .describe("Configuração do robô (bot-settings sem a aparência)"),
+    hours: z.array(
+      z.object({
+        dayOfWeek: z.int(),
+        opensAt: z.string(),
+        closesAt: z.string(),
+      }),
+    ),
+    closedDays: z
+      .array(z.object({ date: z.string(), reason: z.string().nullable() }))
+      .describe("Próximos 60 dias"),
   }),
   customer: z.object({ id, name: z.string(), phone: z.string() }),
   now: z.object(wallClockFields),

@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { AppError } from "../../shared/errors/AppError";
+import { notificationService } from "../notification/notification.service";
 import { schedulingEngine } from "../scheduling/scheduling.engine";
 import { appointmentService } from "./appointment.service";
+
+vi.mock("../notification/notification.service", () => ({
+  notificationService: { record: vi.fn() },
+}));
 
 vi.mock("../scheduling/scheduling.engine", () => ({
   schedulingEngine: {
@@ -167,6 +172,13 @@ describe("appointmentService.complete", () => {
 describe("appointmentService.reschedule", () => {
   const data = { startAt: new Date("2026-12-26T13:00:00.000Z") };
 
+  beforeEach(() => {
+    vi.mocked(schedulingEngine.getAppointment).mockResolvedValue({
+      id: APPOINTMENT,
+      startAt: new Date("2026-12-25T13:00:00.000Z"),
+    } as never);
+  });
+
   it("repassa id e dados ao scheduling engine", async () => {
     vi.mocked(schedulingEngine.rescheduleAppointment).mockResolvedValue({
       id: APPOINTMENT,
@@ -200,5 +212,40 @@ describe("appointmentService.reschedule", () => {
     await expect(
       appointmentService.reschedule(APPOINTMENT, data),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("eventos do painel", () => {
+  it("remarcar registra o horário antigo para avisar o cliente", async () => {
+    const before = new Date("2026-12-25T13:00:00.000Z");
+    vi.mocked(schedulingEngine.getAppointment).mockResolvedValue({
+      id: APPOINTMENT,
+      startAt: before,
+    } as never);
+    vi.mocked(schedulingEngine.rescheduleAppointment).mockResolvedValue({
+      id: APPOINTMENT,
+    } as never);
+
+    await appointmentService.reschedule(APPOINTMENT, {
+      startAt: new Date("2026-12-26T13:00:00.000Z"),
+    });
+
+    expect(notificationService.record).toHaveBeenCalledWith(
+      "RESCHEDULED",
+      "PANEL",
+      APPOINTMENT,
+      before,
+    );
+  });
+
+  it("erro no motor não registra evento", async () => {
+    vi.mocked(schedulingEngine.cancelAppointment).mockRejectedValue(
+      new AppError("x", 409),
+    );
+
+    await expect(appointmentService.cancel(APPOINTMENT)).rejects.toBeInstanceOf(
+      AppError,
+    );
+    expect(notificationService.record).not.toHaveBeenCalled();
   });
 });

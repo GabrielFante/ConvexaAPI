@@ -5,6 +5,7 @@ import {
 } from "../appointment/appointment.schema";
 import { resolveCustomerSchema } from "../customer/customer.schema";
 import { availabilityQuerySchema } from "../scheduling/scheduling.schema";
+import { calendarDate, uuid } from "../../shared/validation/common";
 
 export const CONVERSATION_MAX_SLOTS = 10;
 
@@ -36,6 +37,26 @@ export const conversationBookSchema = createAppointmentSchema.omit({
 
 export const conversationRescheduleSchema = rescheduleAppointmentSchema;
 
+// Memória do robô (rota interna do n8n). O conteúdo é do robô; a API só guarda.
+export const conversationMemoryKeySchema = z.object({
+  businessId: uuid,
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+\d{8,15}$/, "phone no formato +5514999990000"),
+});
+
+export const conversationMemoryBodySchema = conversationMemoryKeySchema.extend({
+  data: z
+    .record(z.string(), z.unknown())
+    .refine((d) => JSON.stringify(d).length <= 20_000, "memória grande demais"),
+});
+
+export const conversationWaitlistSchema = z.object({
+  serviceId: uuid,
+  date: calendarDate,
+});
+
 export type ConversationSessionInput = z.infer<
   typeof conversationSessionSchema
 >;
@@ -45,4 +66,7 @@ export type ConversationAvailabilityQuery = z.infer<
 export type ConversationBookInput = z.infer<typeof conversationBookSchema>;
 export type ConversationRescheduleInput = z.infer<
   typeof conversationRescheduleSchema
+>;
+export type ConversationWaitlistInput = z.infer<
+  typeof conversationWaitlistSchema
 >;

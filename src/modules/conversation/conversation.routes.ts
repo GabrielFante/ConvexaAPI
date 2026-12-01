@@ -7,6 +7,14 @@ conversationSessionRoutes.post(
   "/conversation/session",
   conversationController.createSession,
 );
+conversationSessionRoutes.get(
+  "/conversation-memory",
+  conversationController.getMemory,
+);
+conversationSessionRoutes.put(
+  "/conversation-memory",
+  conversationController.saveMemory,
+);
 
 export const conversationRoutes = Router();
 
@@ -25,3 +33,8 @@ conversationRoutes.post(
   "/appointments/:id/reschedule",
   conversationController.reschedule,
 );
+conversationRoutes.post(
+  "/appointments/:id/confirm",
+  conversationController.confirm,
+);
+conversationRoutes.post("/waitlist", conversationController.joinWaitlist);

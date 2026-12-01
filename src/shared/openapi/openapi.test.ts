@@ -26,6 +26,11 @@ import {
   quotaRoutes,
 } from "../../modules/quota/quota.routes";
 import { integrationInternalRoutes } from "../../modules/integration/integration.routes";
+import {
+  notificationInternalRoutes,
+  notificationRoutes,
+} from "../../modules/notification/notification.routes";
+import { botRoutes } from "../../modules/bot/bot.routes";
 import { healthRoutes } from "../health/health.routes";
 import { buildOpenApiDocument } from "./openapi.document";
 
@@ -50,6 +55,9 @@ const mounted: { prefix: string; router: Router }[] = [
   { prefix: "/internal", router: quotaInternalRoutes },
   { prefix: "/api", router: quotaRoutes },
   { prefix: "/internal", router: integrationInternalRoutes },
+  { prefix: "/api", router: notificationRoutes },
+  { prefix: "/internal", router: notificationInternalRoutes },
+  { prefix: "/api", router: botRoutes },
 ];
 
 function toOpenApiPath(path: string): string {

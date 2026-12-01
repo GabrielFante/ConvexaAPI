@@ -33,6 +33,19 @@ enum UserRole {
   STAFF
 }
 
+enum AppointmentEventType {
+  CREATED
+  CANCELLED
+  RESCHEDULED
+  CONFIRMED
+  COMPLETED
+}
+
+enum EventActor {
+  PANEL
+  CUSTOMER
+}
+
 model Business {
   id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                String
@@ -44,9 +57,17 @@ model Business {
   slotIntervalMinutes Int      @default(15)
   bufferMinutes       Int      @default(0)
   monthlyMessageLimit Int?
+  /// Preferências de aviso do dono; validadas em notification.settings.ts.
+  notificationSettings Json?
+  /// Robô e aparência do painel; validados em bot.settings.ts.
+  botSettings          Json?
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
+  appointmentEvents  AppointmentEvent[]
+  notificationClaims NotificationClaim[]
+  waitlist           WaitlistEntry[]
+  conversationMemories ConversationMemory[]
   integration  BusinessIntegration?
   hours        BusinessHours[]
   closedDays   ClosedDay[]
@@ -139,6 +160,7 @@ model Service {
 
   employees    EmployeeService[]
   appointments Appointment[]
+  waitlist     WaitlistEntry[]
 
   @@index([businessId, createdAt])
 }
@@ -193,6 +215,7 @@ model Customer {
   updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   appointments Appointment[]
+  waitlist     WaitlistEntry[]
 
   @@unique([businessId, phone])
   @@index([businessId, createdAt])
@@ -217,8 +240,56 @@ model Appointment {
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
 
+  events AppointmentEvent[]
+
   @@index([businessId, employeeId, startAt])
   @@index([businessId, customerId])
+}
+
+/// Cada mudança de agendamento e quem fez. O painel lê como notificação
+/// (readAt) e o n8n avisa cliente ou dono pelo WhatsApp (deliveredAt).
+model AppointmentEvent {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId      String               @db.Uuid
+  business        Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentId   String               @db.Uuid
+  appointment     Appointment          @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  type            AppointmentEventType
+  actor           EventActor
+  previousStartAt DateTime?            @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  deliveredAt     DateTime?            @db.Timestamptz(3)
+  readAt          DateTime?            @db.Timestamptz(3)
+
+  @@index([businessId, createdAt])
+  @@index([deliveredAt, createdAt])
+}
+
+/// Mensagem programada já enviada (lembrete, resumo, pós-atendimento, vaga).
+/// A chave única impede mandar a mesma duas vezes.
+model NotificationClaim {
+  businessId String   @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  key        String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([businessId, key])
+}
+
+/// Cliente que pediu um dia sem vaga e quer ser avisado se abrir uma.
+model WaitlistEntry {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId String   @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  serviceId  String   @db.Uuid
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([businessId, customerId, date])
+  @@index([businessId, date])
 }
 
 model User {
@@ -273,4 +344,16 @@ model PasswordResetToken {
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([userId])
+}
+
+/// Memória do robô por telefone: o que ele ofereceu e que resposta espera.
+/// Fica no banco para duas mensagens ao mesmo tempo não apagarem uma à outra.
+model ConversationMemory {
+  businessId String   @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  phone      String
+  data       Json
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@id([businessId, phone])
 }

@@ -45,7 +45,17 @@ import {
   conversationBookSchema,
   conversationRescheduleSchema,
   conversationSessionSchema as conversationSessionInputSchema,
+  conversationWaitlistSchema,
 } from "../../modules/conversation/conversation.schema";
+import {
+  claimSchema,
+  markDeliveredSchema,
+  markReadSchema,
+  panelFeedQuerySchema,
+  pendingEventsQuerySchema,
+} from "../../modules/notification/notification.schema";
+import { notificationSettingsSchema } from "../../modules/notification/notification.settings";
+import { botSettingsSchema } from "../../modules/bot/bot.settings";
 import {
   consumeQuotaSchema,
   usageQuerySchema,
@@ -269,6 +279,14 @@ export function buildOpenApiDocument(serverUrl?: string) {
       { name: "health", description: "Liveness e readiness" },
       { name: "auth", description: "Sessão do painel" },
       { name: "internal", description: "Superfície do n8n (x-internal-key)" },
+      {
+        name: "notifications",
+        description: "Avisos de agendamento para o painel e o WhatsApp",
+      },
+      {
+        name: "bot",
+        description: "Robô de WhatsApp: o que ele fala e a conexão do número",
+      },
       { name: "business", description: "Empresa, jornada, feriados e férias" },
       { name: "service", description: "Catálogo de serviços" },
       { name: "employee", description: "Funcionários, jornada e serviços" },
@@ -347,6 +365,7 @@ export function buildOpenApiDocument(serverUrl?: string) {
       ...appointmentPaths(),
       ...schedulingPaths(),
       ...conversationPaths(),
+      ...notificationPaths(),
       ...quotaPaths(),
     },
   };
@@ -1119,6 +1138,36 @@ function conversationPaths() {
   };
 
   return {
+    "/internal/conversation-memory": {
+      get: {
+        tags: ["internal", "conversation"],
+        summary: "Lê a memória do robô para um telefone",
+        description:
+          "O que o robô ofereceu e que resposta espera daquele telefone. Vem `{}` quando não há memória",
+        operationId: "getConversationMemory",
+        security: [{ internalKey: [] }],
+        responses: {
+          "200": ok("Memória", { type: "object" }),
+          "400": VALIDATION,
+          "401": error("Chave interna inválida"),
+          "429": RATE_LIMITED,
+        },
+      },
+      put: {
+        tags: ["internal", "conversation"],
+        summary: "Grava a memória do robô para um telefone",
+        description:
+          "Corpo `{ businessId, phone, data }`, até 20 mil caracteres em `data`",
+        operationId: "saveConversationMemory",
+        security: [{ internalKey: [] }],
+        responses: {
+          "204": { description: "Gravada" },
+          "400": VALIDATION,
+          "401": error("Chave interna inválida"),
+          "429": RATE_LIMITED,
+        },
+      },
+    },
     "/internal/conversation/session": {
       post: {
         tags: ["internal", "conversation"],
@@ -1229,6 +1278,215 @@ function conversationPaths() {
             "Horário ocupado ou agendamento em estado que não permite reagendar",
           ),
           ...conversationErrors,
+        },
+      },
+    },
+    "/internal/conversation/appointments/{id}/confirm": {
+      post: {
+        tags: ["conversation"],
+        summary: "Cliente confirma presença (resposta ao lembrete)",
+        description:
+          "Agendamento de outro cliente responde 404. Gera evento CONFIRMED com autor CUSTOMER, que aparece nas notificações do painel",
+        operationId: "conversationConfirmAppointment",
+        security: conversationSecurity,
+        parameters: [idPath],
+        responses: {
+          "200": ok("Agendamento confirmado", ref("ConversationAppointment")),
+          "404": NOT_FOUND,
+          "409": error("Já confirmado, cancelado ou concluído"),
+          ...conversationErrors,
+        },
+      },
+    },
+    "/internal/conversation/waitlist": {
+      post: {
+        tags: ["conversation"],
+        summary: "Põe o cliente na lista de espera de um dia",
+        description:
+          "Um registro por cliente e dia; pedir de novo troca o serviço. Quando um horário daquele dia cancela ou é remarcado para outro dia, `GET /internal/notifications/due` traz um item `vaga-aberta` para o cliente. Agendar no dia tira o cliente da lista",
+        operationId: "conversationJoinWaitlist",
+        security: conversationSecurity,
+        requestBody: body(conversationWaitlistSchema),
+        responses: {
+          "201": ok("Cliente na lista de espera", { type: "object" }),
+          "404": NOT_FOUND,
+          ...conversationErrors,
+        },
+      },
+    },
+  };
+}
+
+function notificationPaths() {
+  const anyObject = { type: "object" } as const;
+  return {
+    "/api/notifications": {
+      get: {
+        tags: ["notifications"],
+        summary: "Notificações do painel: o que o cliente fez pelo WhatsApp",
+        description:
+          "Eventos com autor CUSTOMER dos últimos 14 dias, do mais novo para o mais antigo, com o agendamento. `unread` conta os não lidos",
+        operationId: "listNotifications",
+        parameters: queryParams(panelFeedQuerySchema),
+        responses: { "200": ok("Notificações", anyObject), ...protectedErrors },
+      },
+    },
+    "/api/notifications/read": {
+      post: {
+        tags: ["notifications"],
+        summary: "Marca notificações como lidas",
+        description: "Sem `ids`, marca todas",
+        operationId: "markNotificationsRead",
+        requestBody: { required: false, ...json(input(markReadSchema)) },
+        responses: {
+          "200": ok("Quantas mudaram", anyObject),
+          ...protectedErrors,
+        },
+      },
+    },
+    "/api/business/notification-settings": {
+      get: {
+        tags: ["notifications"],
+        summary: "Preferências de aviso do dono",
+        description: "O que não foi salvo vem com o valor padrão",
+        operationId: "getNotificationSettings",
+        responses: { "200": ok("Preferências", anyObject), ...protectedErrors },
+      },
+      put: {
+        tags: ["notifications"],
+        summary: "Salva as preferências de aviso (só o dono)",
+        description:
+          "Objeto completo. `ownerWhatsapp` é o número que recebe os avisos; horários em HH:MM no fuso da empresa",
+        operationId: "saveNotificationSettings",
+        requestBody: body(notificationSettingsSchema),
+        responses: {
+          "200": ok("Preferências salvas", anyObject),
+          ...protectedErrors,
+        },
+      },
+    },
+    "/api/business/bot-settings": {
+      get: {
+        tags: ["bot"],
+        summary: "Configuração do robô e aparência do painel",
+        description:
+          "Robô ligado ou não, nome da assistente, dados da loja, promoções e perguntas frequentes. O que não foi salvo vem no padrão",
+        operationId: "getBotSettings",
+        responses: { "200": ok("Configuração", anyObject), ...protectedErrors },
+      },
+      put: {
+        tags: ["bot"],
+        summary: "Salva a configuração do robô (só o dono)",
+        description:
+          "Objeto completo. Com `enabled: false` o robô para de responder e de mandar aviso para cliente",
+        operationId: "saveBotSettings",
+        requestBody: body(botSettingsSchema),
+        responses: {
+          "200": ok("Configuração salva", anyObject),
+          ...protectedErrors,
+        },
+      },
+    },
+    "/api/bot/connection": {
+      get: {
+        tags: ["bot"],
+        summary: "Estado da conexão do número do robô (só o dono)",
+        description:
+          "`provider` none quando o servidor não tem Evolution configurada. `state`: open, connecting, close, not_created, unreachable",
+        operationId: "getBotConnection",
+        responses: { "200": ok("Estado", anyObject), ...protectedErrors },
+      },
+    },
+    "/api/bot/connection/restart": {
+      post: {
+        tags: ["bot"],
+        summary: "Reinicia a conexão do robô (só o dono)",
+        operationId: "restartBotConnection",
+        responses: {
+          "200": ok("Estado depois de reiniciar", anyObject),
+          ...protectedErrors,
+        },
+      },
+    },
+    "/api/bot/connection/pair": {
+      post: {
+        tags: ["bot"],
+        summary:
+          "Gera código de pareamento e QR para ligar o número (só o dono)",
+        description:
+          "Cada pedido invalida o código anterior. O código vale por poucos minutos",
+        operationId: "pairBotConnection",
+        responses: { "200": ok("Código e QR", anyObject), ...protectedErrors },
+      },
+    },
+    "/api/bot/connection/logout": {
+      post: {
+        tags: ["bot"],
+        summary: "Desconecta o número do robô (só o dono)",
+        operationId: "logoutBotConnection",
+        responses: {
+          "200": ok("Estado depois de desconectar", anyObject),
+          ...protectedErrors,
+        },
+      },
+    },
+    "/internal/events/pending": {
+      get: {
+        tags: ["internal", "notifications"],
+        summary: "Eventos de agendamento ainda não avisados no WhatsApp",
+        description:
+          "De todas as empresas, dos últimos 2 dias, do mais antigo para o mais novo. `notify` diz quem avisar: o cliente, quando o dono mudou pelo painel; o dono, quando o cliente mudou e ele quer receber. Aviso só para o dono fica de fora no horário de silêncio. Reserve com `POST /internal/events/delivered` antes de enviar",
+        operationId: "listPendingEvents",
+        security: [{ internalKey: [] }],
+        parameters: queryParams(pendingEventsQuerySchema),
+        responses: {
+          "200": ok("Eventos", anyObject),
+          "401": error("Chave interna inválida"),
+        },
+      },
+    },
+    "/internal/events/delivered": {
+      post: {
+        tags: ["internal", "notifications"],
+        summary: "Reserva eventos para envio",
+        description:
+          "Devolve só os ids que ainda não estavam marcados: envie apenas esses. Duas execuções ao mesmo tempo nunca mandam o mesmo aviso",
+        operationId: "markEventsDelivered",
+        security: [{ internalKey: [] }],
+        requestBody: body(markDeliveredSchema),
+        responses: {
+          "200": ok("Ids reservados", anyObject),
+          "400": VALIDATION,
+          "401": error("Chave interna inválida"),
+        },
+      },
+    },
+    "/internal/notifications/due": {
+      get: {
+        tags: ["internal", "notifications"],
+        summary: "Mensagens programadas na hora",
+        description:
+          "Lembrete na véspera e 2 horas antes, pós-atendimento, retorno, vaga aberta da lista de espera, resumo do dia e fechamento para o dono. Respeita as preferências de cada empresa e tira o que já foi reservado",
+        operationId: "listDueNotifications",
+        security: [{ internalKey: [] }],
+        responses: {
+          "200": ok("Mensagens", anyObject),
+          "401": error("Chave interna inválida"),
+        },
+      },
+    },
+    "/internal/notifications/claim": {
+      post: {
+        tags: ["internal", "notifications"],
+        summary: "Reserva uma mensagem programada antes de enviar",
+        description: "`claimed: false` quando ela já foi reservada: não envie",
+        operationId: "claimNotification",
+        security: [{ internalKey: [] }],
+        requestBody: body(claimSchema),
+        responses: {
+          "200": ok("Resultado", anyObject),
+          "400": VALIDATION,
+          "401": error("Chave interna inválida"),
         },
       },
     },
